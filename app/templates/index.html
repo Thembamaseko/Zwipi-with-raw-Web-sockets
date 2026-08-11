@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+  <title>Zwipi</title>
+  <style>
+    #timer { font-size: 3rem; font-weight: bold; }
+    #mode  { font-size: 1rem; color: gray; }
+  </style>
+</head>
+<body>
+  <h1>Zwipi</h1>
+
+  <!-- TIMER DISPLAY -->
+  <div id="timer">--</div>
+  <div id="mode">Waiting...</div>
+
+  <!-- BET FORM -->
+  <form id="bet-form">
+    <input type="hidden" id="spin_id" name="spin_id" value="" />
+
+    <label>Choice:
+      <select name="choice" id="choice">
+        <option value="red">Red</option>
+        <option value="black">Black</option>
+      </select>
+    </label>
+
+    <label>Amount:
+      <input type="number" id="amount" name="amount" min="1" />
+    </label>
+
+    <button type="submit">Place Bet</button>
+  </form>
+
+  <div id="message"></div>
+
+  <script>
+    // Automatically use wss:// on Render (https) and ws:// locally
+    const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${protocol}://${location.host}/ws`);
+    ws.onopen = () => {
+      console.log('Connected to Zwipi');
+      ws.send(JSON.stringify({ event: 'join_room', data: { room: 'lobby' } }));
+      ws.send(JSON.stringify({ event: 'start_timer', data: {} }));
+    };
+
+    ws.onmessage = (msg) => {
+      const { event, data } = JSON.parse(msg.data);
+      console.log('received:', event, data);
+
+      if (event === 'timer_update') {
+        document.getElementById('timer').textContent = data.timer;
+        document.getElementById('mode').textContent =
+          data.mode === 'up' ? '🔼 Betting Open' : '🔽 Closing Soon';
+      }
+
+      if (event === 'new_spin') {
+        document.getElementById('spin_id').value = data.spin_id;
+        console.log('New spin ID:', data.spin_id);
+      }
+
+      if (event === 'error') {
+        document.getElementById('message').textContent = data.message;
+      }
+    };
+
+    ws.onclose = () => {
+      console.log('Disconnected — reconnecting in 3s...');
+      setTimeout(() => location.reload(), 3000);
+    };
+
+    ws.onerror = (e) => console.error('WebSocket error', e);
+
+    // BET FORM SUBMISSION
+    document.getElementById('bet-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const spin_id = document.getElementById('spin_id').value;
+      const choice  = document.getElementById('choice').value;
+      const amount  = document.getElementById('amount').value;
+
+      const res = await fetch('/bet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ spin_id, choice, amount })
+      });
+
+      const result = await res.json();
+      document.getElementById('message').textContent = result.message;
+    });
+  </script>
+</body>
+</html>
